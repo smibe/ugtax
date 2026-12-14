@@ -61,7 +61,7 @@ UGTAX_ERIC_API int UGTAX_ERIC_CALL ugtax_eric_process(
     const char* certificate_password,
     char** out_return_xml,
     char** out_server_xml,
-    char** out_error);
+    char** out_error) UGTAX_ERIC_NOEXCEPT;
 
 UGTAX_ERIC_API int UGTAX_ERIC_CALL ugtax_eric_check_xml(
     void* adapter,
@@ -69,7 +69,7 @@ UGTAX_ERIC_API int UGTAX_ERIC_CALL ugtax_eric_check_xml(
     size_t xml_size,
     const char* datenart_version,
     char** out_response_xml,
-    char** out_error);
+    char** out_error) UGTAX_ERIC_NOEXCEPT;
 
 UGTAX_ERIC_API void UGTAX_ERIC_CALL ugtax_eric_free_string(char* value) UGTAX_ERIC_NOEXCEPT;
 UGTAX_ERIC_API void UGTAX_ERIC_CALL ugtax_eric_destroy(void* adapter) UGTAX_ERIC_NOEXCEPT;
