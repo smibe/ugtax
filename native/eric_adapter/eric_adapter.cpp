@@ -96,6 +96,9 @@ Function load_function(HMODULE module, const char* name) {
     return reinterpret_cast<Function>(address);
 }
 
+static_assert(sizeof(EricZertifikatHandle) == sizeof(std::uint32_t),
+    "Unexpected ERiC certificate handle size.");
+
 struct EricApi {
     HMODULE module = nullptr;
 
@@ -164,7 +167,7 @@ std::string error_text(EricApi& api, int error_code) {
 
     const int result = api.get_error_text(error_code, buffer.handle);
     const std::string message = read_buffer(api, buffer.handle);
-    if (result != ERIC_OK || message.empty()) {
+    if (result != 0 || message.empty()) {
         return "ERiC error code " + std::to_string(error_code);
     }
     return message;
@@ -276,7 +279,7 @@ extern "C" __declspec(dllexport) int __cdecl ugtax_eric_create(
             plugin_path_utf8.c_str(), log_path_utf8.c_str());
         // ERiC returns 4 when it is already initialized. The existing Python
         // wrapper treats that as usable too; keep that behavior for now.
-        if (init_result != ERIC_OK && init_result != 4) {
+        if (init_result != 0 && init_result != 4) {
             set_error(out_error,
                 "EricInitialisiere failed with code " +
                     std::to_string(init_result));
@@ -286,7 +289,7 @@ extern "C" __declspec(dllexport) int __cdecl ugtax_eric_create(
         }
 
         api.initialized = true;
-        api.owns_initialization = (init_result == ERIC_OK);
+        api.owns_initialization = (init_result == 0);
         *out_adapter = adapter.release();
         return 0;
     } catch (const std::exception& exception) {
@@ -358,7 +361,7 @@ extern "C" __declspec(dllexport) int __cdecl ugtax_eric_process(
             const int open_result = api.get_certificate(
                 &certificate.handle, &pin_support,
                 reinterpret_cast<const byteChar*>(cert_path_utf8.c_str()));
-            if (open_result != ERIC_OK) {
+            if (open_result != 0) {
                 set_error(out_error, error_text(api, open_result));
                 return open_result;
             }
@@ -387,7 +390,7 @@ extern "C" __declspec(dllexport) int __cdecl ugtax_eric_process(
             read_buffer(api, server_buffer.handle);
         copy_outputs(return_xml, server_xml, out_return_xml, out_server_xml);
 
-        if (result != ERIC_OK) {
+        if (result != 0) {
             set_error(out_error, error_text(api, result));
         }
         return result;
@@ -445,7 +448,7 @@ extern "C" __declspec(dllexport) int __cdecl ugtax_eric_check_xml(
             return kAdapterOutOfMemory;
         }
 
-        if (result != ERIC_OK) {
+        if (result != 0) {
             set_error(out_error, error_text(api, result));
         }
         return result;
