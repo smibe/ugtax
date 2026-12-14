@@ -20,7 +20,10 @@
 #endif
 
 #ifdef __cplusplus
+    #define UGTAX_ERIC_NOEXCEPT noexcept
 extern "C" {
+#else
+    #define UGTAX_ERIC_NOEXCEPT
 #endif
 
 /*
@@ -35,7 +38,7 @@ UGTAX_ERIC_API int UGTAX_ERIC_CALL ugtax_eric_create(
     const wchar_t* eric_dll_path,
     const wchar_t* log_path,
     void** out_adapter,
-    char** out_error);
+    char** out_error) UGTAX_ERIC_NOEXCEPT;
 
 /*
  * Process an XBRL payload.
@@ -68,8 +71,8 @@ UGTAX_ERIC_API int UGTAX_ERIC_CALL ugtax_eric_check_xml(
     char** out_response_xml,
     char** out_error);
 
-UGTAX_ERIC_API void UGTAX_ERIC_CALL ugtax_eric_free_string(char* value);
-UGTAX_ERIC_API void UGTAX_ERIC_CALL ugtax_eric_destroy(void* adapter);
+UGTAX_ERIC_API void UGTAX_ERIC_CALL ugtax_eric_free_string(char* value) UGTAX_ERIC_NOEXCEPT;
+UGTAX_ERIC_API void UGTAX_ERIC_CALL ugtax_eric_destroy(void* adapter) UGTAX_ERIC_NOEXCEPT;
 
 #ifdef __cplusplus
 } /* extern "C" */
