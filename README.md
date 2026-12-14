@@ -149,6 +149,12 @@ Submit your E-Bilanz directly to the Finanzamt without leaving the tool.
 3. Extract to `/opt/eric` (or any directory)
 4. Get your ELSTER certificate (.pfx file) from your ELSTER account
 
+On Windows x64, the submit command uses a small native C++ adapter compiled
+against the installed ERiC SDK headers. Build it once before submitting; see
+[native/eric_adapter/README.md](native/eric_adapter/README.md). The adapter
+loads the ERiC DLL from the path supplied with --eric-path; ERiC binaries are
+not copied into this repository.
+
 ### Usage
 
 ```bash
