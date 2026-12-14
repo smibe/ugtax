@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <ericapi.h>
+#include "ugtax_eric_adapter.h"
 
 #include <cstddef>
 #include <cstdint>
