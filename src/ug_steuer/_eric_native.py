@@ -49,7 +49,12 @@ class NativeEricAdapter:
                 raise NativeEricAdapterError(
                     f"UGTAX_ERIC_ADAPTER_PATH does not point to a file: {path}"
                 )
-            return ctypes.CDLL(str(path))
+            try:
+                return ctypes.CDLL(str(path))
+            except OSError as exc:
+                raise NativeEricAdapterError(
+                    f"Could not load native ERiC adapter DLL {path}: {exc}"
+                ) from exc
 
         repository_root = Path(__file__).resolve().parents[2]
         candidates = (
@@ -62,7 +67,12 @@ class NativeEricAdapter:
         )
         for path in candidates:
             if path.is_file():
-                return ctypes.CDLL(str(path))
+                try:
+                    return ctypes.CDLL(str(path))
+                except OSError as exc:
+                    raise NativeEricAdapterError(
+                        f"Could not load native ERiC adapter DLL {path}: {exc}"
+                    ) from exc
 
         expected = candidates[0]
         raise NativeEricAdapterError(
