@@ -30,6 +30,7 @@ target_compile_features(ugtax_eric_adapter PRIVATE cxx_std_17)
 target_compile_definitions(ugtax_eric_adapter PRIVATE
     WIN32_LEAN_AND_MEAN
     NOMINMAX
+    UGTAX_ERIC_ADAPTER_BUILD
 )
 
 if(MSVC)
