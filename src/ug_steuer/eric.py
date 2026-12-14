@@ -474,12 +474,18 @@ class EricWrapper:
 
     def __enter__(self) -> "EricWrapper":
         if platform.system() == "Windows":
-            from ._eric_native import NativeEricAdapter
+            from ._eric_native import (
+                NativeEricAdapter,
+                NativeEricAdapterError,
+            )
 
             try:
                 self._native_adapter = NativeEricAdapter(
                     self._lib_path, self._log_path
                 )
+            except NativeEricAdapterError as exc:
+                self._cleanup_log_dir()
+                raise EricNotFoundError(str(exc)) from exc
             except Exception:
                 self._cleanup_log_dir()
                 raise
