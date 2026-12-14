@@ -10,6 +10,7 @@
 #include <cstring>
 #include <filesystem>
 #include <mutex>
+#include <new>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -110,6 +111,7 @@ struct EricApi {
     decltype(&EricRueckgabepufferFreigeben) free_buffer = nullptr;
 
     bool initialized = false;
+    bool owns_initialization = false;
 };
 
 struct UgtaxEricAdapter {
@@ -276,12 +278,15 @@ extern "C" __declspec(dllexport) int __cdecl ugtax_eric_create(
         // wrapper treats that as usable too; keep that behavior for now.
         if (init_result != ERIC_OK && init_result != 4) {
             set_error(out_error,
-                "EricInitialisiere failed: " + error_text(api, init_result));
+                "EricInitialisiere failed with code " +
+                    std::to_string(init_result));
+            FreeLibrary(api.module);
             api.module = nullptr;
             return kAdapterInitializationFailed;
         }
 
         api.initialized = true;
+        api.owns_initialization = (init_result == ERIC_OK);
         *out_adapter = adapter.release();
         return 0;
     } catch (const std::exception& exception) {
@@ -471,10 +476,11 @@ extern "C" __declspec(dllexport) void __cdecl ugtax_eric_destroy(
         static_cast<UgtaxEricAdapter*>(opaque_adapter));
     {
         std::lock_guard<std::mutex> lock(adapter->mutex);
-        if (adapter->api.initialized) {
+        if (adapter->api.initialized && adapter->api.owns_initialization) {
             adapter->api.finalize();
-            adapter->api.initialized = false;
         }
+        adapter->api.initialized = false;
+        adapter->api.owns_initialization = false;
         if (adapter->api.module != nullptr) {
             FreeLibrary(adapter->api.module);
             adapter->api.module = nullptr;
