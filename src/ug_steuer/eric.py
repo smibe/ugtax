@@ -718,7 +718,11 @@ class EricWrapper:
                 crypto = None  # noqa: F841 — kept for clarity
 
             transfer_handle_storage = ctypes.c_uint32(0)
-            transfer_handle_ref = ctypes.byref(transfer_handle_storage)
+            transfer_handle_ref = (
+                ctypes.byref(transfer_handle_storage)
+                if flags & ERIC_SENDE
+                else None
+            )
 
             func = self._lib.EricBearbeiteVorgang
             func.restype = ctypes.c_int
