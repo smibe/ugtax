@@ -562,9 +562,12 @@ class EricWrapper:
         if self._native_adapter is not None:
             if not self._initialized:
                 raise EricError(3)
-            ret, response_text, error_text = self._native_adapter.check_xml(
-                xbrl_data, datenart_version
-            )
+            try:
+                ret, response_text, error_text = self._native_adapter.check_xml(
+                    xbrl_data, datenart_version
+                )
+            except Exception as exc:
+                raise EricError(-1, f"Native ERiC adapter failed: {exc}") from exc
             issues = parse_server_response(response_text)
             warnings = [error_text] if error_text and ret != 0 else []
             return TransferResult(
@@ -648,15 +651,18 @@ class EricWrapper:
                 raise EricError(3)
 
             send_to_finanzamt = bool(flags & ERIC_SENDE)
-            ret, rueckgabe_text, serverantwort_text, native_error = (
-                self._native_adapter.process(
-                    xbrl_data,
-                    datenart_version,
-                    send_to_finanzamt=send_to_finanzamt,
-                    certificate_path=cert_path,
-                    certificate_password=cert_password,
+            try:
+                ret, rueckgabe_text, serverantwort_text, native_error = (
+                    self._native_adapter.process(
+                        xbrl_data,
+                        datenart_version,
+                        send_to_finanzamt=send_to_finanzamt,
+                        certificate_path=cert_path,
+                        certificate_password=cert_password,
+                    )
                 )
-            )
+            except Exception as exc:
+                raise EricError(-1, f"Native ERiC adapter failed: {exc}") from exc
 
             issues = parse_server_response(serverantwort_text)
             issues.extend(parse_server_response(rueckgabe_text))
