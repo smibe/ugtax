@@ -38,6 +38,9 @@ The resulting DLL is normally:
 
     build/eric-adapter/Release/ugtax_eric_adapter.dll
 
+The Windows EricWrapper loads this location automatically. To use a different
+location, set UGTAX_ERIC_ADAPTER_PATH to the full DLL path.
+
 No ERiC import library is needed: the adapter loads ericapi.dll at runtime.
 Pass the full path to ericapi.dll to ugtax_eric_create. The adapter uses
 that DLL's directory as the ERiC plugin directory, matching the layout expected
@@ -52,6 +55,8 @@ by the current ugsteuer wrapper.
   It is not retained by the adapter.
 - Each adapter instance serializes calls with a mutex. Do not destroy an
   instance while another thread is using it.
-- This is the native adapter layer. The Python EricWrapper migration and
-  runtime validation are separate steps and are not considered complete until
-  built and tested against the locally installed SDK.
+- On Windows, EricWrapper calls this adapter instead of binding to ERiC
+  directly through ctypes.
+- The adapter and Python integration are source-complete but still require a
+  local MSVC build and runtime validation against the installed SDK before
+  being treated as verified.
