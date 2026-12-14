@@ -1,35 +1,13 @@
-"""ERiC (ELSTER Rich Client) ctypes wrapper.
+"""ERiC (ELSTER Rich Client) wrapper.
 
-Wraps the ERiC C library for German tax filings. The ERiC library must be
-downloaded separately from elster.de and is not redistributable
-(see eric/README.md).
+Windows uses the native adapter in native/eric_adapter, compiled against the
+locally installed ERiC SDK headers. Python therefore does not declare ERiC
+function signatures or ERiC structures on that path.
 
-Verified against ERiC 43.4.6.0 documentation:
-- API reference: eric/docs/.../API-Referenz/HTML/ericapi_8h.html
-- Response schema: eric/docs/.../API-Rueckgabe-Schemata/EricBearbeiteVorgang.xsd
-- DatenArt strings: eric/docs/.../Datenartversionmatrix.xml
-- Return codes: eric/docs/.../API-Referenz/HTML/eric__fehlercodes_8h_source.html
-
-The C API surface for the functions we use:
-
-    int EricBearbeiteVorgang(
-        const char *datenpuffer,
-        const char *datenartVersion,
-        uint32_t bearbeitungsFlags,
-        const eric_druck_parameter_t *druckParameter,         // NULL = no print
-        const eric_verschluesselungs_parameter_t *cryptoParameter,  // NULL = validate-only
-        EricTransferHandle *transferHandle,                   // OUT, may be NULL
-        EricRueckgabepufferHandle rueckgabeXmlPuffer,         // server answer XML
-        EricRueckgabepufferHandle serverantwortXmlPuffer);    // FehlerRegelpruefung XML
-
-    int EricCheckXML(const char *xml,
-                     const char *datenartVersion,
-                     EricRueckgabepufferHandle fehlertextPuffer);
-
-    int EricGetHandleToCertificate(
-        EricZertifikatHandle *hToken,        // OUT
-        uint32_t *iInfoPinSupport,           // OUT
-        const char *pathToKeystore);         // IN (no password — that goes in crypto struct)
+The legacy ctypes path retained for non-Windows systems follows the ERiC
+43.4.6 ABI, including the transferHandle parameter in EricBearbeiteVorgang.
+It has not been verified against the ERiC 45 ABI. The ERiC SDK is downloaded
+separately from elster.de and is not redistributable.
 """
 
 from __future__ import annotations
@@ -91,9 +69,9 @@ ERROR_MESSAGES: dict[int, str] = {
 
 
 # ERiC Bearbeitungsflags (bitmask passed to EricBearbeiteVorgang)
-ERIC_VALIDIERE = 1      # Validate only
-ERIC_SENDE = 2          # Send to Finanzamt
-ERIC_DRUCKE = 4         # Generate print output
+ERIC_VALIDIERE = 2      # Validate only
+ERIC_SENDE = 4          # Send to Finanzamt
+ERIC_DRUCKE = 32        # Generate print output
 
 
 # Datenartversion strings — verified against Datenartversionmatrix.xml.
@@ -869,11 +847,25 @@ class EricWrapper:
     def _get_error_text(self, code: int) -> str:
         if code in ERROR_MESSAGES:
             return ERROR_MESSAGES[code]
+        if self._lib is None:
+            return f"ERiC error code {code}"
+
+        buffer = None
         try:
+            buffer = self._create_buffer()
+            if not buffer:
+                return f"ERiC error code {code}"
+
             func = self._lib.EricHoleFehlerText
-            func.restype = ctypes.c_char_p
-            func.argtypes = [ctypes.c_int]
-            result = func(code)
-            return result.decode("utf-8", errors="replace") if result else f"Error code {code}"
+            func.restype = ctypes.c_int
+            func.argtypes = [ctypes.c_int, ctypes.c_void_p]
+            result_code = func(code, buffer)
+            result = self._read_buffer(buffer)
+            if result:
+                return result
+            return f"ERiC error code {code} (lookup returned {result_code})"
         except Exception:
             return f"ERiC error code {code}"
+        finally:
+            if buffer:
+                self._free_buffer(buffer)
