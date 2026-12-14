@@ -468,16 +468,39 @@ class EricWrapper:
         self._owns_log_dir = log_path is None
         self._log_path = log_path or tempfile.mkdtemp(prefix="eric_log_")
         self._lib: Optional[ctypes.CDLL] = None
+        self._native_adapter = None
         self._initialized = False
         self._plugin_path = str(Path(self._lib_path).parent)
 
     def __enter__(self) -> "EricWrapper":
-        self._load_library()
-        self._initialize()
+        if platform.system() == "Windows":
+            from ._eric_native import NativeEricAdapter
+
+            try:
+                self._native_adapter = NativeEricAdapter(
+                    self._lib_path, self._log_path
+                )
+            except Exception:
+                self._cleanup_log_dir()
+                raise
+            self._initialized = True
+        else:
+            # Keep the existing ctypes path for platforms where the native
+            # Windows adapter is not available.
+            self._load_library()
+            self._initialize()
         return self
 
     def __exit__(self, *args) -> None:
-        self._finalize()
+        if self._native_adapter is not None:
+            try:
+                self._native_adapter.close()
+            finally:
+                self._native_adapter = None
+                self._initialized = False
+                self._cleanup_log_dir()
+        else:
+            self._finalize()
 
     def _load_library(self) -> None:
         try:
@@ -549,10 +572,26 @@ class EricWrapper:
         a TransferResult so the caller can read structured issues out of
         the fehlertextPuffer the same way as validate().
         """
-        if self._lib is None or not self._initialized:
-            raise EricError(3)
         if isinstance(xbrl_data, str):
             xbrl_data = xbrl_data.encode("utf-8")
+
+        if self._native_adapter is not None:
+            if not self._initialized:
+                raise EricError(3)
+            ret, response_text, error_text = self._native_adapter.check_xml(
+                xbrl_data, datenart_version
+            )
+            issues = parse_server_response(response_text)
+            warnings = [error_text] if error_text and ret != 0 else []
+            return TransferResult(
+                return_code=ret,
+                server_response=response_text,
+                issues=issues,
+                warnings=warnings,
+            )
+
+        if self._lib is None or not self._initialized:
+            raise EricError(3)
 
         func = self._lib.EricCheckXML
         func.restype = ctypes.c_int
@@ -578,6 +617,14 @@ class EricWrapper:
         check_xml with empty payload and check the return code. Conservative
         fallback returns True so older binaries don't break callers.
         """
+        if self._native_adapter is not None:
+            if not self._initialized:
+                raise EricError(3)
+            # ERiC's current public API does not expose a separate
+            # datenart-capability probe through this adapter. Let the actual
+            # check/validation call report unsupported versions.
+            return True
+
         if self._lib is None or not self._initialized:
             raise EricError(3)
         try:
@@ -603,21 +650,71 @@ class EricWrapper:
         cert_path: str | None = None,
         cert_password: str | None = None,
     ) -> TransferResult:
-        """Call EricBearbeiteVorgang with the correct 8-arg signature.
+        """Run ERiC validation or submission.
 
-        Layout:
-            (datenpuffer, datenartVersion, bearbeitungsFlags,
-             druckParameter*, cryptoParameter*,
-             transferHandle*, rueckgabeXmlPuffer, serverantwortXmlPuffer)
-
-        For validate-only: druck=NULL, crypto=NULL, transferHandle=NULL.
-        For send: druck=NULL, crypto=&_eric_verschluesselungs_parameter_t,
-                  transferHandle=&uint32 (output, currently unused).
+        Windows uses the native adapter, whose ERiC function-pointer types and
+        structures are taken directly from the installed SDK headers. Other
+        platforms retain the legacy ctypes implementation for compatibility.
         """
-        if self._lib is None or not self._initialized:
-            raise EricError(3)
         if isinstance(xbrl_data, str):
             xbrl_data = xbrl_data.encode("utf-8")
+
+        if self._native_adapter is not None:
+            if not self._initialized:
+                raise EricError(3)
+
+            send_to_finanzamt = bool(flags & ERIC_SENDE)
+            ret, rueckgabe_text, serverantwort_text, native_error = (
+                self._native_adapter.process(
+                    xbrl_data,
+                    datenart_version,
+                    send_to_finanzamt=send_to_finanzamt,
+                    certificate_path=cert_path,
+                    certificate_password=cert_password,
+                )
+            )
+
+            issues = parse_server_response(serverantwort_text)
+            issues.extend(parse_server_response(rueckgabe_text))
+
+            transfer_ticket = (
+                parse_transfer_ticket(rueckgabe_text)
+                or parse_transfer_ticket(serverantwort_text)
+            )
+            telenummer = (
+                parse_telenummer(rueckgabe_text)
+                or parse_telenummer(serverantwort_text)
+            )
+            ordnungsbegriff = (
+                parse_ordnungsbegriff(rueckgabe_text)
+                or parse_ordnungsbegriff(serverantwort_text)
+            )
+
+            warnings: list[str] = []
+            sendable = ret in (
+                EricReturnCode.ERIC_OK,
+                EricReturnCode.ERIC_GLOBAL_HINWEISE,
+            )
+            if not sendable:
+                err_msg = native_error or f"ERiC error code {ret}"
+                warnings.append(err_msg)
+                if not issues:
+                    issues.append(ValidationIssue(
+                        severity="error", code=str(ret), message_de=err_msg,
+                    ))
+
+            return TransferResult(
+                return_code=ret,
+                transfer_ticket=transfer_ticket,
+                telenummer=telenummer,
+                ordnungsbegriff=ordnungsbegriff,
+                server_response=serverantwort_text or rueckgabe_text,
+                issues=issues,
+                warnings=warnings,
+            )
+
+        if self._lib is None or not self._initialized:
+            raise EricError(3)
 
         rueckgabe_buf = self._create_buffer()
         serverantwort_buf = self._create_buffer()
